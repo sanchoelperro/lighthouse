@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lighthouse">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="A calm game about sailing around a lighthouse and finding treasure.">
+<meta name="description" content="A calm game about sailing around a lighthouse and putting a puzzle together.">
 <style>
   /* The page never scrolls, zooms, selects or pops up a menu: every touch belongs to the game */
   html, body { margin: 0; overflow: hidden; background: #2b2350; }
@@ -27,12 +27,15 @@
   button:active { background: #ffe08a; }
   button:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
 
-  /* Nothing to press until the game is ready */
-  .loading #top, .loading #fish { visibility: hidden; }
+  /* Nothing to read until the game is ready */
+  .loading #top { visibility: hidden; }
 
-  /* The list and the button along the top */
+  /* The goal along the top */
   #top { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; pointer-events: none; }
-  #top button { pointer-events: auto; }
+  #top button { pointer-events: auto; position: relative; }
+  /* The glow is a separate layer that only fades, which is easy work for the iPad */
+  .glowing::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 24px 10px #ffcf4a; animation: glow 1s ease-in-out infinite alternate; }
+  @keyframes glow { from { opacity: .25; } to { opacity: 1; } }
   #goals { display: grid; min-height: 64px; box-sizing: border-box; padding: 0 22px; border-radius: 32px; background: rgba(20, 16, 40, .82); align-items: center; }
   #goals ul, #goals strong { grid-area: 1 / 1; transition: opacity .5s; }
   #goals ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 24px; }
@@ -46,43 +49,36 @@
 
   /* Words along the bottom. env(safe-area-...) keeps them clear of the iPad's corners and home bar */
   #hint, #message {
-    position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     width: max-content; max-width: 86vw; white-space: pre-line; box-sizing: border-box; padding: 14px 28px; border-radius: 32px;
     background: rgba(20, 16, 40, .82); font-size: 26px; text-align: center;
     pointer-events: none; transition: opacity .8s;
   }
   #message { display: flex; align-items: center; gap: 20px; font-size: 30px; }
-  #message svg { width: 96px; height: 96px; flex: none; }
   #hint { transition-delay: .8s; }              /* wait for a message to fade before coming back */
   #hint.gone, #hint.waiting, #message.gone { opacity: 0; transition-delay: 0s; }
 
-  /* With the iPad on its side there is room beside the fish button, so the words sit lower and further left */
-  @media (orientation: landscape) {
-    #hint, #message { left: calc(50% - 130px); bottom: calc(18px + env(safe-area-inset-bottom)); max-width: calc(100vw - 310px); }
-  }
+  /* The puzzle board. #table fills the part of the screen that is safe to use; puzzle-view.js places the rest */
+  #puzzle { position: fixed; inset: 0; background: linear-gradient(#27566b, #173546); }
+  #table { position: absolute; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+  #puzzle h1 { position: absolute; left: 20px; top: 20px; margin: 0; font-size: 34px; line-height: 48px; }
+  #close-puzzle { position: absolute; right: 14px; top: 12px; }
+  #board { position: absolute; border-radius: 6px; background: rgba(0, 0, 0, .28); box-shadow: 0 0 0 5px #b98a4e, 0 6px 22px 4px rgba(0, 0, 0, .45); }
+  #guide { position: absolute; inset: 0; opacity: .17; pointer-events: none; }
+  .done #guide { display: none; }
+  .piece { position: absolute; left: 0; top: 0; transition: transform .3s ease-out; touch-action: none; cursor: grab; }
+  .piece:not(.placed) { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .45)); z-index: 1; }
+  .piece.held { transition: none; z-index: 2; cursor: grabbing; }
+  .piece.placed, #guide .piece { pointer-events: none; filter: none; z-index: 0; }
+  .piece.snapped { animation: snap .7s ease-out; }
+  @keyframes snap { from { filter: brightness(1.7); } to { filter: brightness(1); } }
+  #puzzle-side { position: absolute; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; }
+  #puzzle-side p { margin: 0; }
+  #credit { font-size: 20px; font-weight: 400; color: #d5e4ea; }
+  #sure { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  #sure p { width: 100%; }
+  @media (prefers-reduced-motion: reduce) { .glowing::before, .piece.snapped { animation: none; } .piece { transition: none; } }
 
-  /* One big button for fishing. Its words change with what it will do */
-  #fish { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 230px; min-height: 72px; border-radius: 36px; font-size: 28px; }
-  #fish.resting { background: rgba(20, 16, 40, .82); color: #fff; }
-  /* The glow is a separate layer that only fades, which is easy work for the iPad */
-  #fish.glowing { background: #fff1b8; }
-  #fish.glowing::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 28px 14px #ffcf4a; animation: glow 1s ease-in-out infinite alternate; }
-  @keyframes glow { from { opacity: .3; } to { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { #fish.glowing::before { animation: none; } }
-
-  /* The treasure shelf */
-  #shelf { position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; align-items: center;
-    padding: calc(18px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
-    background: linear-gradient(#5b3a22, #3d2514); }
-  #shelf h1 { margin: 0; font-size: 34px; line-height: 1.2; }
-  #totals { margin: 0; text-align: center; white-space: pre-wrap; }
-  #places { flex: 1; min-height: 0; width: 100%; max-width: 1000px; margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; }
-  #places li { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 10px 6px 8px; border-radius: 14px; border-bottom: 8px solid #a9713f; background: rgba(0, 0, 0, .22); font-size: 20px; line-height: 1.15; text-align: center; }
-  #places svg { flex: 1; min-height: 0; width: 100%; filter: brightness(0) invert(1); opacity: .16; }
-  #places span { color: #d9c3ae; }
-  #places .found svg { filter: none; opacity: 1; }
-  #places .found span { color: #fff; }
-  @media (orientation: landscape) { #places { grid-template-columns: repeat(4, 1fr); } }
   #speed { position: fixed; left: calc(16px + env(safe-area-inset-left)); top: calc(92px + env(safe-area-inset-top)); padding: 6px 14px; border-radius: 12px; background: rgba(20, 16, 40, .78); color: #fff; font: 20px/1.3 system-ui, sans-serif; pointer-events: none; }
   #problem { position: fixed; inset: 0; margin: auto; width: min(480px, 80vw); height: max-content; padding: 24px 28px; border-radius: 16px; background: #fff; color: #1d1838; font: 22px/1.45 system-ui, sans-serif; }
 </style>
@@ -92,21 +88,31 @@
   <div id="goals">
     <ul>
       <li id="goal-coins" aria-label="Coins"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="#f2b632"/><circle cx="32" cy="32" r="20" fill="#ffd75e"/><path d="M32 18l4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1z" fill="#c98a14"/></svg><span class="count"></span></li>
-      <li id="goal-lobsters" aria-label="Lobsters"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#f0523d"><ellipse cx="32" cy="34" rx="9" ry="14"/><path d="M25 46h14l5 14H20z"/><path d="M23 28L12 22l3-15 9 9zM41 28l11-6-3-15-9 9z"/></g><path d="M22 36l-10 4M22 42l-9 7M42 36l10 4M42 42l9 7" stroke="#f0523d" stroke-width="3"/></svg><span class="count"></span></li>
-      <li id="goal-treasure" aria-label="Treasure"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 28c0-14 48-14 48 0z" fill="#a9682f"/><rect x="8" y="28" width="48" height="26" rx="3" fill="#8a4f2a"/><path d="M8 28h48M17 20v34M47 20v34" stroke="#f2b632" stroke-width="5"/><rect x="27" y="24" width="10" height="13" rx="2" fill="#ffd75e"/></svg><span class="count"></span></li>
+      <li id="goal-bottles" aria-label="Bottles"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(35 32 32)"><rect x="27" y="2" width="10" height="8" rx="2" fill="#c98d55"/><path d="M27 9h10v10c8 4 9 8 9 14v22a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5V33c0-6 1-10 9-14z" fill="#8fe0c8"/><rect x="25" y="30" width="14" height="24" rx="3" fill="#fff2cf"/><path d="M28 36h8M28 41h8M28 46h6" stroke="#8a6a4a" stroke-width="2"/></g></svg><span class="count"></span></li>
     </ul>
     <strong>Well done!</strong>
   </div>
-  <button id="open-shelf">My treasures</button>
+  <button id="open-puzzle">Puzzle</button>
 </div>
 <div id="hint">Loading…</div>
 <div id="message" class="gone" role="status"></div>
-<button id="fish">Fish</button>
-<div id="shelf" role="dialog" aria-label="My treasures" hidden>
-  <h1>My treasures</h1>
-  <p id="totals"></p>
-  <ul id="places"></ul>
-  <button id="close-shelf">Back to the boat</button>
+<div id="puzzle" role="dialog" aria-labelledby="puzzle-title" hidden>
+  <div id="table">
+    <h1 id="puzzle-title">Puzzle</h1>
+    <button id="close-puzzle">Back to the boat</button>
+    <div id="board"></div>
+    <div id="guide"></div>
+    <div id="puzzle-side">
+      <p id="puzzle-note"></p>
+      <p id="credit"></p>
+      <button id="start-again" hidden>Start again</button>
+      <div id="sure" hidden>
+        <p>Start a new puzzle, and count from zero?</p>
+        <button id="keep-it">Keep this one</button>
+        <button id="yes-again">Yes, start again</button>
+      </div>
+    </div>
+  </div>
 </div>
 <div id="speed" hidden></div>
 <div id="problem" hidden></div>
@@ -119,7 +125,7 @@
       ? "This game can't be opened with a double-click. See README.md for the one command that starts it."
       : "The game couldn't load. Please check the internet connection and open it again.");
     problem.hidden = false;
-    for (const id of ['hint', 'top', 'fish']) document.getElementById(id).hidden = true;
+    for (const id of ['hint', 'top']) document.getElementById(id).hidden = true;
   }
   // Something went wrong while getting ready, for example no memory left for the picture
   addEventListener('error', (event) => {
@@ -135,6 +141,6 @@
   "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"
 } }
 </script>
-<script type="module" src="./main.js" onerror="cannotStart()"></script>
+<script type="module" src="./v2/main.js" onerror="cannotStart()"></script>
 </body>
 </html>

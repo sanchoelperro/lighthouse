@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BAND, LAND, SHORE_X, CAST_DISTANCE, CAMERA_BEHIND, toXZ } from '../water-band.js';
+import { BAND, LAND, SHORE_X, CAMERA_BEHIND, toXZ } from '../water-band.js';
 
 const degree = Math.PI / 180;
 
@@ -21,9 +21,6 @@ test('the band goes most of the way around', () => {
 });
 test('boat keeps at least 8 units from land everywhere in the band', () => {
   assert.ok(smallestGap(0) >= 8);
-});
-test('the float always lands in open water', () => {
-  assert.ok(smallestGap(-CAST_DISTANCE) >= 3);
 });
 test('the camera is never over land', () => {
   assert.ok(smallestGap(CAMERA_BEHIND) >= 8);
